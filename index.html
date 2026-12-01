@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diamant</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif}
+  .scherm{display:none;min-height:100%;box-sizing:border-box;padding:24px;flex-direction:column;justify-content:center;align-items:center;gap:14px;text-align:center}
+  .aan{display:flex}
+  button,input{font-size:18px;padding:14px;border-radius:10px;border:0;width:100%;max-width:340px;box-sizing:border-box}
+  button{background:#fff;color:#000;font-weight:bold}
+  #licht{position:fixed;inset:0;display:none;background:#0050ff}
+  #status{position:fixed;bottom:6px;left:8px;font-size:12px;opacity:.5;display:none;z-index:2}
+  .wacht{animation:adem 4s ease-in-out infinite}
+  .denk{animation:adem .8s ease-in-out infinite}
+  .fout{animation:flits .25s steps(1) infinite}
+  .goed{animation:adem 1.5s ease-in-out infinite}
+  @keyframes adem{0%,100%{opacity:.45}50%{opacity:1}}
+  @keyframes flits{0%{opacity:1}50%{opacity:.15}}
+</style>
+</head>
+<body>
+<div id="start" class="scherm aan">
+  <h2>Diamant</h2>
+  <p>Vul op beide telefoons dezelfde geheime code in.</p>
+  <input id="code" placeholder="bv. ring-x7k29qpm4" autocomplete="off" autocapitalize="off">
+  <button id="alsDiamant">Dit is de DIAMANT (oude telefoon)</button>
+  <button id="alsBediening">Dit is de testbediening</button>
+</div>
+
+<div id="bediening" class="scherm">
+  <h2>Testbediening</h2>
+  <button data-s="wacht">Wachten (blauw)</button>
+  <button data-s="denk">Nadenken (paars)</button>
+  <button data-s="fout">Verdacht (rood)</button>
+  <button data-s="goed">Goedgekeurd (groen)</button>
+  <p id="melding"></p>
+</div>
+
+<div id="licht"></div>
+<div id="status">verbinden…</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const kleuren = { wacht:'#0050ff', denk:'#a020ff', fout:'#ff0000', goed:'#00ff40' };
+let audio;
+
+try { $('code').value = localStorage.getItem('code') || ''; } catch (e) {}
+
+function code() {
+  const c = $('code').value.trim();
+  if (!/^[A-Za-z0-9_-]{8,60}$/.test(c)) {
+    alert('Gebruik 8 tot 60 letters, cijfers, - of _ (geen spaties).');
+    return null;
+  }
+  try { localStorage.setItem('code', c); } catch (e) {}
+  return c;
+}
+
+function toon(id) {
+  document.querySelectorAll('.scherm').forEach(s => s.classList.toggle('aan', s.id === id));
+}
+
+function toonen(noten) {
+  noten.forEach(([f, start, duur]) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + start;
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.4, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + duur);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + duur);
+  });
+}
+
+function zeg(tekst) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(tekst);
+  u.lang = 'nl-NL';
+  speechSynthesis.speak(u);
+}
+
+function zet(s) {
+  if (!kleuren[s]) return;
+  const l = $('licht');
+  l.className = '';
+  void l.offsetWidth;
+  l.style.background = kleuren[s];
+  l.className = s;
+  if (s === 'fout') {
+    toonen([[180,0,.4],[140,.35,.6]]);
+    if (navigator.vibrate) navigator.vibrate([300,100,300]);
+    setTimeout(() => zeg('Interessant. Dat noteer ik.'), 900);
+    setTimeout(() => { if (l.className === 'fout') zet('wacht'); }, 4000);
+  }
+  if (s === 'goed') {
+    toonen([[523,0,.3],[659,.2,.3],[784,.4,.3],[1047,.6,1.2]]);
+    setTimeout(() => zeg('Beoordeling voltooid. Toegang tot de diamant verleend.'), 1800);
+  }
+}
+
+async function wakker() {
+  try { await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+
+$('alsDiamant').onclick = () => {
+  const c = code(); if (!c) return;
+  audio = new (window.AudioContext || window.webkitAudioContext)();
+  zeg('Diamant geactiveerd.');
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  wakker();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wakker(); });
+  toon('');
+  $('licht').style.display = 'block';
+  $('status').style.display = 'block';
+  zet('wacht');
+  const bron = new EventSource('https://ntfy.sh/' + c + '/sse');
+  bron.onopen = () => $('status').textContent = 'verbonden';
+  bron.onerror = () => $('status').textContent = 'geen verbinding, opnieuw proberen…';
+  bron.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.event === 'message') zet(d.message);
+  };
+};
+
+$('alsBediening').onclick = () => {
+  const c = code(); if (!c) return;
+  toon('bediening');
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
+    $('melding').textContent = 'Versturen…';
+    try {
+      const r = await fetch('https://ntfy.sh/' + c, { method:'POST', body:b.dataset.s });
+      $('melding').textContent = r.ok ? 'Verstuurd' : 'Mislukt (' + r.status + ')';
+    } catch (e) {
+      $('melding').textContent = 'Geen internet';
+    }
+  });
+};
+</script>
+</body>
+</html>
