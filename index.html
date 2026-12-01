@@ -8,7 +8,7 @@
   html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif}
   .scherm{display:none;min-height:100%;box-sizing:border-box;padding:24px;flex-direction:column;justify-content:center;align-items:center;gap:14px;text-align:center}
   .aan{display:flex}
-  button,input{font-size:18px;padding:14px;border-radius:10px;border:0;width:100%;max-width:340px;box-sizing:border-box}
+  button,input,textarea{font-size:18px;padding:14px;border-radius:10px;border:0;width:100%;max-width:340px;box-sizing:border-box}
   button{background:#fff;color:#000;font-weight:bold}
   #licht{position:fixed;inset:0;display:none;background:#0050ff}
   #status{position:fixed;bottom:6px;left:8px;font-size:12px;opacity:.5;display:none;z-index:2}
@@ -28,6 +28,7 @@
   <p>Alleen invullen op de oude telefoon:</p>
   <input id="sleutel" type="password" placeholder="Groq API-sleutel (leeg = vaste vragen)" autocomplete="off">
   <input id="model" value="openai/gpt-oss-120b" autocomplete="off" autocapitalize="off">
+  <textarea id="info" rows="6" placeholder="Persoonlijke info over de kandidaat (optioneel)"></textarea>
   <input id="slot" placeholder="Code cijferslot (optioneel)" autocomplete="off">
   <button id="alsDiamant">Dit is de DIAMANT (oude telefoon)</button>
   <button id="alsBediening">Dit is de testbediening</button>
@@ -99,7 +100,6 @@ function zet(s, tekst) {
     toonen([[180,0,.4],[140,.35,.6]]);
     if (navigator.vibrate) navigator.vibrate([300,100,300]);
     timers.push(setTimeout(() => zeg(tekst || 'Interessant. Dat noteer ik.'), 900));
-    timers.push(setTimeout(() => zet('wacht'), 6000));
   }
   if (s === 'goed') {
     toonen([[523,0,.3],[659,.2,.3],[784,.4,.3],[1047,.6,1.2]]);
@@ -109,16 +109,16 @@ function zet(s, tekst) {
 
 // ---------- Het brein van de vragenlijst ----------
 const VAST = [
-  'Gefeliciteerd met je nieuwe huis. Noem één klusje dat je al veel te lang uitstelt.',
-  'Hoe weet je dat er iets mis is met je cv-ketel, en wat doe je dan?',
-  'Je werkt nu fulltime. Wat is het meest volwassen dat je op je werk hebt gezegd?',
-  'Je vriendin vraagt: "Zie je iets aan mij?" Wat is je antwoord?',
-  'Wie doet bij jullie de was, en wat zegt de ander daarover?',
-  'Laatste vraag. Er wordt gefluisterd over een aanzoek. Wat is je plan?'
+  'U hebt een huis gekocht, maar nog geen sleutels. Wat gaat u daar als eerste aan doen, en wanneer gebeurt dat realistisch gezien?',
+  'In hoeveel onderdelen van uw nieuwe huis gaat u AI verwerken, en wie heeft daar toestemming voor gegeven?',
+  'Hoe vaak houdt u uw ouders op de hoogte van uw plannen? Wees eerlijk.',
+  'Het is zaterdag: sporten, uitgaan met vrienden of klussen in het nieuwe huis? Verdedig uw keuze.',
+  'U bent het ergens niet mee eens. Hoe lang duurt de discussie, en hoe enthousiast wordt u?',
+  'Laatste vraag. Er wordt gefluisterd over een aanzoek. Wat is uw planning, voor zover u die heeft?'
 ];
 const EINDE = 'EINDBEOORDELING VOLTOOID\n\nDe kandidaat heeft een huis verworven, een fulltime inkomen opgebouwd en een relatie behouden gedurende de gehele beoordelingsperiode.\n\nOndanks meerdere zorgwekkende tekenen van volwassenheid toont de kandidaat voldoende potentieel voor de volgende levensfase.\n\nSTATUS: GOEDGEKEURD\nTOEGANG TOT DE DIAMANT VERLEEND.';
 
-const PROMPT = `Je bent een zeer geavanceerd levensbeoordelingssysteem in een Sinterklaas-surprise: een grote verlovingsring met een diamant. De kandidaat kocht het afgelopen jaar een huis, ging fulltime werken en heeft een vriendin. Er wordt verwacht dat hij haar misschien binnenkort ten huwelijk vraagt.
+const PROMPT = `Je bent een zeer geavanceerd levensbeoordelingssysteem in een Sinterklaas-surprise: een grote verlovingsring met een diamant. De kandidaat kocht het afgelopen jaar een huis, ging fulltime werken en heeft een vriendin. Er wordt verwacht dat hij haar misschien binnenkort ten huwelijk vraagt. Spreek hem aan met u. De persoonlijke info gaat voor op algemene aannames.
 Stijl: Nederlands, droog, intelligent, licht sarcastisch, altijd gezellig en nooit kwetsend. Geen grove of seksuele grappen, niets negatiefs over zijn vriendin.
 Taak: reageer echt op zijn laatste antwoord (max 2 zinnen) en stel daarna precies één nieuwe vraag (max 2 zinnen). Wissel af tussen huis, werk, relatie en het aanzoek, en vraag soms door.
 Zet verdacht op true bij een ontwijkend, onzinnig of zorgwekkend antwoord.
@@ -131,7 +131,9 @@ const bewaar = () => { try { localStorage.setItem('sessie', JSON.stringify(sessi
 let rij = Promise.resolve();
 
 async function vraagAI() {
-  const berichten = [{ role:'system', content:PROMPT }];
+  const info = $('info').value.trim();
+  const extra = info ? '\nPersoonlijke info van de gever. Verwerk deze details in je vragen en grappen, telkens een ander detail. Onderwerpen die vermeden moeten worden noem je nooit.\n' + info : '';
+  const berichten = [{ role:'system', content:PROMPT + extra }];
   sessie.log.forEach(r => {
     berichten.push({ role:'assistant', content:r.vraag });
     berichten.push({ role:'user', content:r.antwoord });
@@ -190,6 +192,7 @@ async function verwerk(c, m) {
   } else {
     if (m.beurt !== sessie.log.length + 1 || typeof m.antwoord !== 'string') return;
     zet('denk');
+    const huidig = sessie, begin = Date.now();
     sessie.log.push({ vraag:sessie.vraag, antwoord:m.antwoord.slice(0,500) });
     let j;
     try {
@@ -200,6 +203,10 @@ async function verwerk(c, m) {
       $('status').textContent = 'reservevragen: ' + e.message;
       j = reserve();
     }
+    await new Promise(klaar => setTimeout(klaar, 6000 - (Date.now() - begin)));
+    // Intussen gewist of met de noodknop goedgekeurd?
+    if (sessie !== huidig) return;
+    if (sessie.laatste?.klaar) return stuur(c, sessie.laatste);
     const n = sessie.log.length;
     const reactie = j.reactie.slice(0,400);
     if ((j.geslaagd === true && n >= 5) || n >= 8) {
@@ -230,7 +237,7 @@ $('alsDiamant').onclick = () => {
   $('licht').style.display = 'block';
   $('status').style.display = 'block';
   zet(sessie?.laatste?.klaar ? 'goed' : 'wacht');
-  ['sleutel','model','slot'].forEach(k => { try { localStorage.setItem(k, $(k).value); } catch (e) {} });
+  ['sleutel','model','slot','info'].forEach(k => { try { localStorage.setItem(k, $(k).value); } catch (e) {} });
   const vragen = new EventSource('https://ntfy.sh/' + c + '-q/sse');
   vragen.onmessage = e => {
     const d = JSON.parse(e.data);
@@ -271,7 +278,7 @@ $('alsBediening').onclick = () => {
   document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => knop(b.dataset.s));
   $('reset').onclick = () => knop('reset');
 };
-['sleutel','model','slot'].forEach(k => { try { $(k).value = localStorage.getItem(k) || $(k).value; } catch (e) {} });
+['sleutel','model','slot','info'].forEach(k => { try { $(k).value = localStorage.getItem(k) || $(k).value; } catch (e) {} });
 </script>
 </body>
 </html>
