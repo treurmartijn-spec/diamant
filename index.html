@@ -10,13 +10,13 @@
   .aan{display:flex}
   button,input,textarea{font-size:18px;padding:14px;border-radius:10px;border:0;width:100%;max-width:340px;box-sizing:border-box}
   button{background:#fff;color:#000;font-weight:bold}
-  #licht{position:fixed;inset:0;display:none;background:#0050ff}
+  #licht{position:fixed;inset:0;display:none;background:#1a8cff}
   #status{position:fixed;bottom:6px;left:8px;font-size:12px;opacity:.5;display:none;z-index:2}
   .wacht{animation:adem 4s ease-in-out infinite}
   .denk{animation:adem .8s ease-in-out infinite}
   .fout{animation:flits .25s steps(1) infinite}
   .goed{animation:adem 1.5s ease-in-out infinite}
-  @keyframes adem{0%,100%{opacity:.45}50%{opacity:1}}
+  @keyframes adem{0%,100%{opacity:.8}50%{opacity:1}}
   @keyframes flits{0%{opacity:1}50%{opacity:.15}}
 </style>
 </head>
@@ -49,7 +49,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const kleuren = { wacht:'#0050ff', denk:'#a020ff', fout:'#ff0000', goed:'#00ff40' };
+const kleuren = { wacht:'#1a8cff', denk:'#a020ff', fout:'#ff0000', goed:'#00ff40' };
 let audio;
 
 try { $('code').value = localStorage.getItem('code') || ''; } catch (e) {}
