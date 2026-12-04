@@ -25,13 +25,19 @@
 <main><h1>LEVENSBEOORDELINGSSYSTEEM v4.2</h1><div id="log"></div></main>
 <footer><div>
   <div id="status"></div>
-  <textarea id="invoer" maxlength="500" placeholder="Uw antwoord…" hidden></textarea>
+  <textarea id="invoer" maxlength="500" placeholder="Je antwoord…" hidden></textarea>
   <button id="knop">Start beoordeling</button>
 </div></footer>
 <script>
 const $ = id => document.getElementById(id);
 const code = location.hash.slice(1);
 const sleutel = 'chat-' + code;
+// chat.html?nieuw#code begint altijd met een leeg gesprek (handig om te testen)
+if (/[?&]nieuw/.test(location.search)) {
+  try { localStorage.removeItem(sleutel); } catch (e) {}
+  history.replaceState(null, '', location.pathname + location.hash);
+}
+const nieuw = () => ({ sid: Math.random().toString(36).slice(2), beurt:-1, log:[], open:null, klaar:false });
 let s = null, klok, bron;
 try { s = JSON.parse(localStorage.getItem(sleutel)); } catch (e) {}
 const bewaar = () => { try { localStorage.setItem(sleutel, JSON.stringify(s)); } catch (e) {} };
@@ -50,7 +56,7 @@ function scherm() {
   $('knop').hidden = s.klaar;
   $('knop').disabled = bezig;
   $('knop').textContent = s.beurt < 0 ? 'Start beoordeling' : 'Verstuur';
-  $('status').textContent = bezig ? 'Het systeem analyseert uw antwoord…' : '';
+  $('status').textContent = bezig ? 'Het systeem analyseert je antwoord…' : '';
 }
 
 async function stuur() {
@@ -73,6 +79,17 @@ function mislukt() {
   $('knop').textContent = 'Opnieuw proberen';
 }
 
+// De diamant is gewist of kent dit gesprek niet meer: helemaal opnieuw beginnen
+function opnieuw(melding) {
+  clearTimeout(klok);
+  try { localStorage.removeItem(sleutel); } catch (e) {}
+  s = nieuw();
+  $('log').innerHTML = '';
+  $('invoer').value = '';
+  scherm();
+  $('status').textContent = melding || '';
+}
+
 function ontvang(m) {
   if (m.sid !== s.sid || s.klaar) return;
   if (!m.klaar && m.beurt <= s.beurt) return;
@@ -86,14 +103,18 @@ if (!/^[A-Za-z0-9_-]{8,60}$/.test(code)) {
   $('knop').hidden = true;
   $('status').textContent = 'Scan de QR-code op de ring.';
 } else {
-  if (!s) s = { sid: Math.random().toString(36).slice(2), beurt:-1, log:[], open:null, klaar:false };
+  if (!s) s = nieuw();
   s.log.forEach(bubbel);
   scherm();
   bron = new EventSource('https://ntfy.sh/' + code + '-a/sse?since=10m');
   bron.onmessage = e => {
     const d = JSON.parse(e.data);
     if (d.event !== 'message') return;
-    try { ontvang(JSON.parse(d.message)); } catch (err) {}
+    try {
+      const m = JSON.parse(d.message);
+      if (m.reset) { if (m.sid === s.sid) opnieuw('Het gesprek is opnieuw gestart.'); return; }
+      ontvang(m);
+    } catch (err) {}
   };
   if (s.open) mislukt();
   $('knop').onclick = () => {
